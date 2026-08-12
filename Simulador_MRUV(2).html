@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador MRUV — Posición, velocidad y aceleración</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#f4f6f8;color:#1f2937}
+header{background:#17324d;color:white;padding:22px 28px}
+header h1{margin:0 0 6px;font-size:28px}
+header p{margin:0;opacity:.9}
+main{max-width:1250px;margin:auto;padding:20px}
+.grid{display:grid;grid-template-columns:330px 1fr;gap:18px}
+.card{background:white;border-radius:14px;padding:18px;box-shadow:0 3px 12px #0001}
+h2{font-size:18px;margin:0 0 14px}
+.control{margin-bottom:14px}
+label{display:flex;justify-content:space-between;font-weight:bold;margin-bottom:6px}
+input[type=number],input[type=range]{width:100%}
+input[type=number]{padding:8px;border:1px solid #cbd5e1;border-radius:7px}
+input[type=range]{accent-color:#2563eb}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+button{border:0;border-radius:8px;padding:10px 12px;cursor:pointer;font-weight:bold}
+.primary{background:#2563eb;color:white}
+.secondary{background:#e5e7eb}
+button:active{transform:translateY(1px)}
+.formula{background:#eef5ff;border-left:5px solid #2563eb;padding:13px;border-radius:8px;font-size:18px;text-align:center;margin:12px 0}
+.result{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.metric{background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:11px}
+.metric b{display:block;font-size:12px;color:#64748b;margin-bottom:5px}
+.metric span{font-size:19px;font-weight:bold}
+.graph{height:280px;margin-top:12px}
+.sim{height:170px;background:#eef2f7;border-radius:12px;position:relative;overflow:hidden;border:1px solid #d7dee8}
+.track{position:absolute;left:30px;right:30px;bottom:48px;height:5px;background:#64748b}
+.object{position:absolute;bottom:34px;width:34px;height:34px;border-radius:50%;background:#ef4444;left:30px;transition:left .05s linear}
+.axis{position:absolute;left:30px;right:30px;bottom:20px;display:flex;justify-content:space-between;font-size:12px;color:#64748b}
+.notice{font-size:13px;color:#475569;line-height:1.45}
+.full{grid-column:1/-1}
+
+.table-wrap{overflow-x:auto;margin-top:12px;border:1px solid #e2e8f0;border-radius:10px}
+table{width:100%;border-collapse:collapse;background:white}
+th,td{padding:9px 10px;text-align:center;border-bottom:1px solid #e2e8f0}
+th{background:#eef5ff;color:#17324d;font-size:13px}
+td{font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+
+@media(max-width:850px){.grid{grid-template-columns:1fr}.result{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header>
+<h1>Simulador de MRUV</h1>
+<p>Explora cómo x₀, v₀ y a modifican el movimiento y sus representaciones gráficas.</p>
+</header>
+
+<main>
+<div class="grid">
+<section class="card">
+<h2>Parámetros del movimiento</h2>
+
+<div class="control">
+<label>Posición inicial x₀ <span id="x0v">0 m</span></label>
+<input id="x0" type="range" min="-100" max="100" step="1" value="0">
+<input id="x0n" type="number" value="0" step="0.1">
+</div>
+
+<div class="control">
+<label>Velocidad inicial v₀ <span id="v0v">10 m/s</span></label>
+<input id="v0" type="range" min="-50" max="50" step="1" value="10">
+<input id="v0n" type="number" value="10" step="0.1">
+</div>
+
+<div class="control">
+<label>Aceleración a <span id="av">2 m/s²</span></label>
+<input id="a" type="range" min="-10" max="10" step="0.1" value="2">
+<input id="an" type="number" value="2" step="0.1">
+</div>
+
+<div class="control">
+<label>Tiempo final t <span id="tv">10 s</span></label>
+<input id="tmax" type="range" min="1" max="30" step="0.5" value="10">
+<input id="tmaxn" type="number" value="10" step="0.5" min="1">
+</div>
+
+<button class="secondary" id="reset">Restablecer</button>
+
+<div class="formula">
+x(t) = x₀ + v₀t + ½at²
+</div>
+</section>
+
+<section class="card">
+<h2>Movimiento</h2>
+<div class="sim">
+<div class="track"></div><div class="object" id="object"></div>
+<div class="axis"><span id="xmin">0 m</span><span id="xmid">—</span><span id="xmax">—</span></div>
+</div>
+
+<div class="result">
+<div class="metric"><b>POSICIÓN FINAL</b><span id="xfout">—</span></div>
+<div class="metric"><b>VELOCIDAD FINAL</b><span id="vfout">—</span></div>
+<div class="metric"><b>ACELERACIÓN</b><span id="aout">—</span></div>
+</div>
+
+<div style="margin-top:12px">
+<button class="primary" id="play">▶ Reproducir</button>
+<button class="secondary" id="pause">Ⅱ Pausar</button>
+<button class="secondary" id="zero">↺ Reiniciar tiempo</button>
+</div>
+<p class="notice">Tiempo de simulación: <b><span id="clock">0.00</span> s</b></p>
+</section>
+
+<section class="card full">
+<h2>Claves para el análisis</h2>
+<div class="result">
+<div class="metric"><b>x₀</b><span>Desplaza la gráfica verticalmente</span></div>
+<div class="metric"><b>v₀</b><span>Modifica la pendiente inicial</span></div>
+<div class="metric"><b>a</b><span>Modifica la concavidad</span></div>
+</div>
+<p class="notice">Modifica una sola variable por vez y observa qué cambia en las tres gráficas. Luego compara situaciones cambiando dos variables y explica las diferencias.</p>
+</section>
+
+<section class="card full">
+<h2>Gráfica posición – tiempo (x-t)</h2>
+<div class="graph"><canvas id="xt"></canvas></div>
+</section>
+
+<section class="card">
+<h2>Gráfica velocidad – tiempo (v-t)</h2>
+<div class="graph"><canvas id="vt"></canvas></div>
+</section>
+
+<section class="card">
+<h2>Gráfica aceleración – tiempo (a-t)</h2>
+<div class="graph"><canvas id="at"></canvas></div>
+</section>
+
+<section class="card full">
+<h2>Tabla de valores</h2>
+<p class="notice">Los valores se calculan a partir de las mismas expresiones que generan las gráficas. Se muestra un valor por cada segundo de simulación.</p>
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Tiempo \(t\) (s)</th>
+<th>Posición \(x\) (m)</th>
+<th>Velocidad \(v\) (m/s)</th>
+<th>Aceleración \(a\) (m/s²)</th>
+</tr>
+</thead>
+<tbody id="valueTable"></tbody>
+</table>
+</div>
+</section>
+
+</div>
+</main>
+
+<script>
+let charts={};
+let simT=0, timer=null;
+
+const $=id=>document.getElementById(id);
+const nums={x0:$('x0n'),v0:$('v0n'),a:$('an'),tmax:$('tmaxn')};
+const ranges={x0:$('x0'),v0:$('v0'),a:$('a'),tmax:$('tmax')};
+
+function sync(id, fromRange){
+  let r=ranges[id], n=nums[id];
+  if(fromRange)n.value=r.value; else r.value=n.value;
+  const units={x0:'m',v0:'m/s',a:'m/s²',tmax:'s'};
+  $(id+'v').textContent=n.value+' '+units[id];
+}
+Object.keys(ranges).forEach(id=>{
+  ranges[id].addEventListener('input',()=>{sync(id,true);update();});
+  nums[id].addEventListener('input',()=>{sync(id,false);update();});
+});
+
+function values(){
+ return {x0:+nums.x0.value,v0:+nums.v0.value,a:+nums.a.value,tmax:+nums.tmax.value};
+}
+function x(t,p){return p.x0+p.v0*t+0.5*p.a*t*t}
+function v(t,p){return p.v0+p.a*t}
+
+function makeChart(id,label,data,ylabel){
+ if(charts[id])charts[id].destroy();
+ charts[id]=new Chart($(id),{
+  type:'line',
+  data:{datasets:[{label,data,borderWidth:2,pointRadius:0,tension:0}]},
+  options:{responsive:true,maintainAspectRatio:false,
+   scales:{x:{type:'linear',title:{display:true,text:'Tiempo (s)'}},
+           y:{title:{display:true,text:ylabel}}},
+   plugins:{legend:{display:true}}
+  }
+ });
+}
+
+function updateTable(){
+ const p=values();
+ const tbody=$('valueTable');
+ tbody.innerHTML='';
+ const max=Math.floor(p.tmax);
+ for(let i=0;i<=max;i++){
+   const tr=document.createElement('tr');
+   const vals=[i,x(i,p),v(i,p),p.a];
+   vals.forEach((val,j)=>{
+     const td=document.createElement('td');
+     td.textContent=(j===0?val:val.toFixed(2));
+     tr.appendChild(td);
+   });
+   tbody.appendChild(tr);
+ }
+ // Include the final time when it is not an integer.
+ if(p.tmax!==max){
+   const t=p.tmax;
+   const tr=document.createElement('tr');
+   [t,x(t,p),v(t,p),p.a].forEach((val,j)=>{
+     const td=document.createElement('td');
+     td.textContent=(j===0?val.toFixed(2):val.toFixed(2));
+     tr.appendChild(td);
+   });
+   tbody.appendChild(tr);
+ }
+}
+
+function update(){
+ const p=values(), N=120;
+ let dataX=[],dataV=[],dataA=[];
+ for(let i=0;i<=N;i++){
+   let t=p.tmax*i/N;
+   dataX.push({x:t,y:x(t,p)});
+   dataV.push({x:t,y:v(t,p)});
+   dataA.push({x:t,y:p.a});
+ }
+ makeChart('xt','x(t)',dataX,'Posición (m)');
+ makeChart('vt','v(t)',dataV,'Velocidad (m/s)');
+ makeChart('at','a(t)',dataA,'Aceleración (m/s²)');
+ const xf=x(p.tmax,p), vf=v(p.tmax,p);
+ $('xfout').textContent=xf.toFixed(2)+' m';
+ $('vfout').textContent=vf.toFixed(2)+' m/s';
+ $('aout').textContent=p.a.toFixed(2)+' m/s²';
+ $('xmin').textContent=Math.min(p.x0,xf).toFixed(1)+' m';
+ $('xmax').textContent=Math.max(p.x0,xf).toFixed(1)+' m';
+ $('xmid').textContent=((Math.min(p.x0,xf)+Math.max(p.x0,xf))/2).toFixed(1)+' m';
+ moveObject();
+ updateTable();
+}
+function moveObject(){
+ const p=values(), pos=x(simT,p), xA=x(0,p), xB=x(p.tmax,p);
+ let min=Math.min(xA,xB,pos),max=Math.max(xA,xB,pos);
+ let ratio=(pos-min)/(max-min||1);
+ $('object').style.left=`calc(30px + ${Math.max(0,Math.min(1,ratio))*100}% - 17px)`;
+ $('clock').textContent=simT.toFixed(2);
+}
+function animate(){
+ clearInterval(timer);
+ timer=setInterval(()=>{
+   const p=values();
+   simT+=0.03;
+   if(simT>=p.tmax){simT=p.tmax;clearInterval(timer)}
+   moveObject();
+ },30);
+}
+$('play').onclick=animate;
+$('pause').onclick=()=>clearInterval(timer);
+$('zero').onclick=()=>{simT=0;moveObject()};
+$('reset').onclick=()=>{
+ nums.x0.value=0;nums.v0.value=10;nums.a.value=2;nums.tmax.value=10;
+ Object.keys(ranges).forEach(id=>sync(id,false));simT=0;update();
+};
+update();
+</script>
+</body>
+</html>
